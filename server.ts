@@ -130,7 +130,7 @@ export async function createApp() {
   // Hidden /import API endpoints (gated by IMPORT_ENABLED & IMPORT_PASSCODE)
   app.use('/api/import', createImportRouter());
 
-  // Public single-record lookup endpoint (hybrid rate limit: 3/hr & 10/day per browser, 15/hr & 50/day IP ceiling)
+  // Public single-record lookup endpoint (hybrid rate limit: 7/hr & 21/day per browser, 35/hr & 100/day IP ceiling)
   app.post('/api/lookup', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const rate = await consumeHybridRateLimit('lookup', req, res);

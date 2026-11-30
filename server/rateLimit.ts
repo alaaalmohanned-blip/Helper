@@ -10,10 +10,10 @@ import {
 export const MAX_ATTEMPTS_PER_HOUR = 3;
 export const MAX_ATTEMPTS_PER_DAY = 10;
 
-export const BROWSER_MAX_ATTEMPTS_PER_HOUR = 3;
-export const BROWSER_MAX_ATTEMPTS_PER_DAY = 10;
-export const IP_MAX_ATTEMPTS_PER_HOUR = 15;
-export const IP_MAX_ATTEMPTS_PER_DAY = 50;
+export const BROWSER_MAX_ATTEMPTS_PER_HOUR = 7;
+export const BROWSER_MAX_ATTEMPTS_PER_DAY = 21;
+export const IP_MAX_ATTEMPTS_PER_HOUR = 35;
+export const IP_MAX_ATTEMPTS_PER_DAY = 100;
 
 const BROWSER_COOKIE_NAME = 'ox_client_id';
 const BROWSER_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
