@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { waitUntil } from '@vercel/functions';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import multer from 'multer';
@@ -26,7 +28,8 @@ import { consumeHybridRateLimit, ensureBrowserCookie } from './server/rateLimit.
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const isProd = process.env.NODE_ENV === 'production';
+const isServerless = Boolean(process.env.VERCEL);
+const isProd = process.env.NODE_ENV === 'production' || isServerless;
 const PORT = Number(process.env.PORT) || 3000;
 
 const upload = multer({
@@ -47,7 +50,7 @@ interface EstablishmentRow {
   phone_enc: string | null;
 }
 
-async function startServer() {
+export async function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -310,9 +313,9 @@ async function startServer() {
         );
       }
 
-      // Send email asynchronously via pooled SMTP so the user gets an instant response
-      // while delivery status (email_failed / 1-min retry) is still tracked in Supabase
-      void deliverGrantRequestEmailWithRetry({
+      // On Vercel serverless, keep the function alive in the background via waitUntil() so the user
+      // gets an instant confirmation response while email delivery + DB status update finish safely.
+      const deliveryPromise = deliverGrantRequestEmailWithRetry({
         submissionId,
         establishmentName,
         nationalId: normalizedId,
@@ -324,6 +327,10 @@ async function startServer() {
       }).catch(() => {
         console.error('[mailer] Unexpected async delivery error for submission:', submissionId);
       });
+
+      if (isServerless) {
+        waitUntil(deliveryPromise);
+      }
 
       return res.json({
         success: true,
@@ -501,7 +508,7 @@ async function startServer() {
     res.status(404).json({ error: 'المسار غير موجود' });
   });
 
-  if (!isProd) {
+  if (!isProd && !isServerless) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -509,7 +516,12 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const candidateFromCwd = path.resolve(process.cwd(), 'dist');
+    const candidateFromDir = path.resolve(__dirname, 'dist');
+    const distDir = fs.existsSync(path.join(candidateFromCwd, 'index.html'))
+      ? candidateFromCwd
+      : candidateFromDir;
+
     app.use(
       '/assets',
       express.static(path.join(distDir, 'assets'), {
@@ -551,12 +563,18 @@ async function startServer() {
     });
   });
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on port ${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('[server] Fatal startup error:', err instanceof Error ? err.name : 'Error');
-  process.exit(1);
-});
+if (!isServerless) {
+  createApp()
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Server listening on port ${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('[server] Fatal startup error:', err instanceof Error ? err.name : 'Error');
+      process.exit(1);
+    });
+}

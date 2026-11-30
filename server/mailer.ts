@@ -26,7 +26,8 @@ function getTransporter() {
     throw new Error('Invalid SMTP_PORT');
   }
 
-  const key = `${host}:${port}:${user}:${pass}`;
+  const isServerless = Boolean(process.env.VERCEL);
+  const key = `${host}:${port}:${user}:${pass}:${isServerless ? 'sl' : 'pool'}`;
   if (cachedTransporter && cachedTransporterKey === key) {
     return cachedTransporter;
   }
@@ -39,12 +40,16 @@ function getTransporter() {
     host,
     port,
     secure: port === 465,
-    pool: true,
-    maxConnections: 3,
-    maxMessages: 50,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
+    pool: !isServerless,
+    ...(isServerless
+      ? {}
+      : {
+          maxConnections: 3,
+          maxMessages: 50,
+        }),
+    connectionTimeout: isServerless ? 5_000 : 10_000,
+    greetingTimeout: isServerless ? 5_000 : 10_000,
+    socketTimeout: isServerless ? 8_000 : 15_000,
     auth: {
       user,
       pass,
@@ -198,8 +203,7 @@ export async function deliverSubmissionEmailWithRetry(
       })
       .eq('id', params.submissionId);
 
-    // Retry once after 1 minute by fetching & decrypting the stored document from private Storage
-    const timer = setTimeout(async () => {
+    const runRetry = async () => {
       try {
         const { data: blobData, error: dlError } = await supabase.storage
           .from(getStorageBucketName())
@@ -247,6 +251,17 @@ export async function deliverSubmissionEmailWithRetry(
           })
           .eq('id', params.submissionId);
       }
+    };
+
+    if (process.env.VERCEL) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await runRetry();
+      return;
+    }
+
+    // Retry once after 1 minute by fetching & decrypting the stored document from private Storage
+    const timer = setTimeout(() => {
+      void runRetry();
     }, 60_000);
 
     timer.unref();
@@ -379,7 +394,7 @@ export async function deliverGrantRequestEmailWithRetry(
       })
       .eq('id', params.submissionId);
 
-    const timer = setTimeout(async () => {
+    const runRetry = async () => {
       try {
         await sendGrantRequestEmailNow({
           establishmentName: params.establishmentName,
@@ -414,6 +429,16 @@ export async function deliverGrantRequestEmailWithRetry(
           })
           .eq('id', params.submissionId);
       }
+    };
+
+    if (process.env.VERCEL) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await runRetry();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void runRetry();
     }, 60_000);
 
     timer.unref();
