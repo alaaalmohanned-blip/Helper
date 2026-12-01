@@ -446,7 +446,7 @@ function GrantLookupPortal() {
               <ShieldCheck size={24} strokeWidth={1.75} className="text-[#0B6E5B]" />
             </div>
             <span className="text-[18px] font-bold text-[#12302A] whitespace-nowrap">
-              اوكسفام - OXFAM
+              إيكاد - IKAD
             </span>
           </div>
         </div>
